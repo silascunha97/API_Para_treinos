@@ -4,10 +4,11 @@ import { BcryptAdapter } from '../../infrastructure/providers/BcryptAdapter';
 import { JwtAdapter } from '../../infrastructure/providers/JwtAdapter';
 import { CriarContaUseCase } from '../../application/use-cases/auth/CriarContaUseCase';
 import { AutenticarComSenhaUseCase } from '../../application/use-cases/auth/AutenticarComSenhaUseCase';
-import { AutenticarComGoogleUseCase } from '@src/application/use-cases/auth/AutenticarComGoogleUseCase';
+import { AutenticarComGoogleUseCase } from '../../application/use-cases/auth/AutenticarComGoogleUseCase';
 import { ObterUsuarioLogadoUseCase } from '../../application/use-cases/auth/ObterUsuarioLogadoUseCase';
 import { PrismaContaRepository } from '../../infrastructure/repositories/PrismaContaRepository';
 import { GoogleAuthAdapter } from '../../infrastructure/repositories/GoogleAuthAdapter';
+import { instrumentUseCase } from '../../infrastructure/observability/metrics/useCaseMetrics';
 
 
 
@@ -29,34 +30,34 @@ export const jwtAdapter = new JwtAdapter(
 );
 
 export function makeCriarContaUseCase(): CriarContaUseCase {
-  return new CriarContaUseCase(
+  return instrumentUseCase('CriarContaUseCase', new CriarContaUseCase(
     usuarioRepository,
     refreshTokenRepository,
     passwordHasher,
     jwtAdapter
-  );
+  ));
 }
 
 export function makeAutenticarComSenhaUseCase(): AutenticarComSenhaUseCase {
-  return new AutenticarComSenhaUseCase(
+  return instrumentUseCase('AutenticarComSenhaUseCase', new AutenticarComSenhaUseCase(
     usuarioRepository,
     refreshTokenRepository,
     passwordHasher,
     jwtAdapter
-  );
+  ));
 }
 
 export function makeAutenticarComGoogleUseCase(): AutenticarComGoogleUseCase {
-  return new AutenticarComGoogleUseCase(
+  return instrumentUseCase('AutenticarComGoogleUseCase', new AutenticarComGoogleUseCase(
     usuarioRepository,
     contaRepository,
     refreshTokenRepository,
     googleAuthProvider,
     jwtAdapter,
     passwordHasher
-  );
+  ));
 }
 
 export function makeObterUsuarioLogadoUseCase(): ObterUsuarioLogadoUseCase {
-  return new ObterUsuarioLogadoUseCase(usuarioRepository);
+  return instrumentUseCase('ObterUsuarioLogadoUseCase', new ObterUsuarioLogadoUseCase(usuarioRepository));
 }

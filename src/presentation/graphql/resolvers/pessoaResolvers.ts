@@ -1,28 +1,19 @@
-import { makeCriarPessoaUseCase, makeObterPessoaPorIdUseCase } from '../../../main/factories/pessoaFactory';
-import { CreatePessoaDTO } from '../../../domain/dtos/PessoaDTOs';
+import { makeObterMeuPerfilUseCase, makeAtualizarPessoaUseCase } from '../../../main/factories/pessoaFactory';
+import { AtualizarPessoaInputDTO } from '../../../application/use-cases/pessoa/AtualizarPessoaUseCase';
+import { GraphQLContext } from '../context';
+import { requireAuth } from '../guards/graph.guards';
 
 export const pessoaResolvers = {
- Query: {
-    obterPessoaPorId: async (_: unknown, args: { id: string | number }) => {
-      const obterPessoaPorIdUseCase = makeObterPessoaPorIdUseCase();
-      return await obterPessoaPorIdUseCase.execute(Number(args.id));
+  Query: {
+    meuPerfil: async (_: unknown, __: unknown, context: GraphQLContext) => {
+      const payload = requireAuth(context);
+      return await makeObterMeuPerfilUseCase().execute(payload.sub);
     },
-    listarPessoas: async () => ({
-      dados: [],
-      meta: {
-        totalRegistros: 0,
-        paginaAtual: 1,
-        limitePorPagina: 10,
-        totalPaginas: 0,
-        temProximaPagina: false,
-        temPaginaAnterior: false,
-      },
-    }),
   },
   Mutation: {
-    criarPessoa: async (_: unknown, args: { input: CreatePessoaDTO }) => {
-      const criarPessoaUseCase = makeCriarPessoaUseCase();
-      return await criarPessoaUseCase.execute(args.input);
+    atualizarPessoa: async (_: unknown, args: { input: AtualizarPessoaInputDTO }, context: GraphQLContext) => {
+      const payload = requireAuth(context);
+      return await makeAtualizarPessoaUseCase().execute(payload.sub, args.input);
     },
   },
 };

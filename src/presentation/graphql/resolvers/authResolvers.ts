@@ -1,38 +1,31 @@
-import { makeCriarContaUseCase, makeAutenticarComSenhaUseCase, makeAutenticarComGoogleUseCase, makeObterUsuarioLogadoUseCase } from '../../../main/factories/authFactory';
-import { CriarContaDTO, AutenticarDTO } from '../../../domain/dtos/AuthDTOs';
-import { GraphQLContext } from '../context';
-import { requireAuth } from '../guards/graph.guards';
 import { GraphQLError } from 'graphql';
+import { makeCriarContaUseCase, makeAutenticarComSenhaUseCase, makeAutenticarComGoogleUseCase } from '../../../main/factories/authFactory';
 
 export const authResolvers = {
-  Query: {
-    me: async (_: unknown, __: unknown, context: GraphQLContext) => {
-      const payload = requireAuth(context);
-      const obterUsuarioLogadoUseCase = makeObterUsuarioLogadoUseCase();
-      const usuario = await obterUsuarioLogadoUseCase.execute(payload.sub);
-
-      if (!usuario) {
-        throw new GraphQLError('Usuário autenticado não encontrado.', {
-          extensions: { code: 'NOT_FOUND', http: { status: 404 } },
-        });
-      }
-
-      return usuario;
-    },
-  },
   Mutation: {
-    registrar: async (_: unknown, args: { input: CriarContaDTO }) => {
+    registrar: async (_: unknown, args: { input: { nome: string; email: string; senha: string } }) => {
       const criarContaUseCase = makeCriarContaUseCase();
       return await criarContaUseCase.execute(args.input);
     },
 
-    login: async (_: unknown, args: { input: AutenticarDTO }) => {
+    autenticarComSenha: async (_: unknown, args: { email: string; senha: string }) => {
       const autenticarComSenhaUseCase = makeAutenticarComSenhaUseCase();
-      return await autenticarComSenhaUseCase.execute(args.input);
+      try {
+        return await autenticarComSenhaUseCase.execute({ email: args.email, senha: args.senha });
+      } catch (error) {
+        // E-mail inexistente, senha incorreta ou conta social sem senha: falha de
+        // autenticação esperada, não erro interno. Classifica como 401/UNAUTHENTICATED
+        // em vez de deixar o Apollo tratar como INTERNAL_SERVER_ERROR (500 + stacktrace).
+        const message = error instanceof Error ? error.message : 'Falha na autenticação.';
+        throw new GraphQLError(message, {
+          extensions: { code: 'UNAUTHENTICATED', http: { status: 401 } },
+        });
+      }
     },
-    autenticarComGoogle: async (_: unknown, args: { input: { idToken: string } }) => {
+
+    autenticarComGoogle: async (_: unknown, args: { idToken: string }) => {
       const useCase = makeAutenticarComGoogleUseCase();
-      return await useCase.execute(args.input.idToken);
+      return await useCase.execute(args.idToken);
     },
   },
 };

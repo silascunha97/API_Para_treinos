@@ -1,22 +1,28 @@
 import { pessoaResolvers } from './pessoaResolvers';
 import { authResolvers } from './authResolvers';
+import { exercicioResolvers } from './exercicioResolvers';
+import { sessaoTreinoResolvers } from './sessaoTreinoResolvers';
+import { metricasResolvers } from './metricasResolvers';
+import { makeObterMeuPerfilUseCase } from '../../../main/factories/pessoaFactory';
 
 export const resolvers = {
   Query: {
     healthCheck: async () => 'API is healthy',
-    ...authResolvers.Query,
-    ...('Query' in pessoaResolvers ? pessoaResolvers.Query : {}),
-    obterExercicioPorId: async () => null,
-    listarExercicios: async () => [],
-    obterSessaoAtiva: async () => null,
-    listarSeriesPorSessao: async () => [],
+    ...pessoaResolvers.Query,
+    ...exercicioResolvers.Query,
+    ...sessaoTreinoResolvers.Query,
+    ...metricasResolvers.Query,
   },
   Mutation: {
     ...authResolvers.Mutation,
-    ...('Mutation' in pessoaResolvers ? pessoaResolvers.Mutation : {}),
-    criarExercicio: async () => null,
-    iniciarSessao: async () => null,
-    finalizarSessao: async () => null,
-    registrarSerie: async () => null,
+    ...pessoaResolvers.Mutation,
+    ...exercicioResolvers.Mutation,
+    ...sessaoTreinoResolvers.Mutation,
+  },
+  // O AuthPayload devolve um Usuario "cru" (id + dados do token); o campo
+  // pessoa é resolvido sob demanda, criando o perfil físico na primeira vez
+  // que for necessário (ex: logo após o cadastro).
+  Usuario: {
+    pessoa: async (parent: { id: number }) => makeObterMeuPerfilUseCase().execute(parent.id),
   },
 };

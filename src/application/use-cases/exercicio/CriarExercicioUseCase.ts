@@ -2,8 +2,9 @@ import { IExercicioRepository } from '../../../domain/repositories/IExercicioRep
 import { IExercicio as ExercicioEntity} from '../../../domain/entities/Exercicio';
 export interface CriarExercicioDTO {
   nomeExercicio: string;
-  grupoMuscular?: string;
-  permiteCarga?: boolean;
+  grupoMuscular?: string | undefined;
+  musculosSecundarios?: string[] | undefined;
+  permiteCarga?: boolean | undefined;
 }
 
 export class CriarExercicioUseCase {
@@ -17,6 +18,7 @@ export class CriarExercicioUseCase {
     return await this.exercicioRepository.create({
       nomeExercicio: dto.nomeExercicio.trim(),
       grupoMuscular: dto.grupoMuscular?.trim() ?? '',
+      musculosSecundarios: dto.musculosSecundarios ?? [],
       permiteCarga: dto.permiteCarga ?? true,
     });
   }

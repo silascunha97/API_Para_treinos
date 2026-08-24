@@ -55,4 +55,36 @@ describe('JwtAdapter (Infra Implementation)', () => {
     const decoded = tokenProvider.verifyRefreshToken(token);
     expect(decoded).toBeNull();
   });
+
+  it('deve gerar tokens válidos usando os prazos de expiração padrão quando não informados', () => {
+    // Não passa o 3º/4º argumento: exercita os defaults ('15m'/'7d') do construtor
+    const tokenProviderComDefaults = new JwtAdapter(accessSecret, refreshSecret);
+    const payload: TokenPayload = { sub: 5, email: 'defaults@teste.com' };
+
+    const accessToken = tokenProviderComDefaults.generateAccessToken(payload);
+    const refreshToken = tokenProviderComDefaults.generateRefreshToken(payload);
+
+    expect(tokenProviderComDefaults.verifyAccessToken(accessToken)?.sub).toBe(payload.sub);
+    expect(tokenProviderComDefaults.verifyRefreshToken(refreshToken)?.sub).toBe(payload.sub);
+  });
+
+  it('deve gerar tokens sem expiração quando os prazos forem explicitamente vazios', () => {
+    // Passar string vazia (e não undefined) evita o default do construtor e
+    // exercita o ramo "falsy" do `if (this.accessExpiresIn)`. O tipo público
+    // (SignOptions['expiresIn']) não aceita '', mas o construtor não valida
+    // isso em runtime, então o cast é só para satisfazer o compilador aqui.
+    const tokenProviderSemExpiracao = new JwtAdapter(
+      accessSecret,
+      refreshSecret,
+      '' as unknown as undefined,
+      '' as unknown as undefined
+    );
+    const payload: TokenPayload = { sub: 6, email: 'sememexpiracao@teste.com' };
+
+    const accessToken = tokenProviderSemExpiracao.generateAccessToken(payload);
+    const refreshToken = tokenProviderSemExpiracao.generateRefreshToken(payload);
+
+    expect(tokenProviderSemExpiracao.verifyAccessToken(accessToken)?.sub).toBe(payload.sub);
+    expect(tokenProviderSemExpiracao.verifyRefreshToken(refreshToken)?.sub).toBe(payload.sub);
+  });
 });

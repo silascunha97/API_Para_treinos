@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 import { RegistrarSerieUseCase } from './RegistrarSerieUseCase';
-import { ISerieRepository as ISeriesRepository} from '../../../domain/repositories/ISerieRepository';
+import { ISerieRepository as ISeriesRepository} from '../../../domain/shared/repositories/ISerieRepository';
 
 describe('RegistrarSerieUseCase (Unit Tests)', () => {
   let sut: RegistrarSerieUseCase; // System Under Test
@@ -61,5 +61,81 @@ describe('RegistrarSerieUseCase (Unit Tests)', () => {
       cargaAdicional: 12.5,
       concluido: true,
     });
+  });
+
+  it('deve identificar corretamente uma série puramente isométrica (sem repetições)', async () => {
+    // Arrange
+    const dto = {
+      idSessao: 2,
+      idExercicio: 8,
+      numeroSerie: 1,
+      tempoIsometriaSeg: 45,
+    };
+
+    seriesRepositoryMock.create.mockResolvedValue({
+      idSerie: 200,
+      ...dto,
+      concluido: true,
+    });
+
+    // Act
+    const resultado = await sut.execute(dto);
+
+    // Assert
+    expect(resultado.tipoExecucaoSinalizada).toBe('ISOMETRICA');
+    expect(seriesRepositoryMock.create).toHaveBeenCalledWith({
+      idSessao: 2,
+      idExercicio: 8,
+      numeroSerie: 1,
+      repsRealizadas: null,
+      tempoIsometriaSeg: 45,
+      tempoPausaIsometricaSeg: null,
+      cargaAdicional: null,
+      concluido: true,
+    });
+  });
+
+  it('deve identificar corretamente uma série dinâmica simples (repetições, sem pausa isométrica)', async () => {
+    // Arrange
+    const dto = {
+      idSessao: 3,
+      idExercicio: 9,
+      numeroSerie: 2,
+      repsRealizadas: 12,
+    };
+
+    seriesRepositoryMock.create.mockResolvedValue({
+      idSerie: 300,
+      ...dto,
+      concluido: true,
+    });
+
+    // Act
+    const resultado = await sut.execute(dto);
+
+    // Assert
+    expect(resultado.tipoExecucaoSinalizada).toBe('DINAMICA');
+  });
+
+  it('deve assumir concluido=true quando o repositório não retornar esse campo', async () => {
+    const dto = {
+      idSessao: 4,
+      idExercicio: 10,
+      numeroSerie: 1,
+      repsRealizadas: 10,
+    };
+
+    // Simula um repositório que não devolve o campo `concluido` explicitamente
+    seriesRepositoryMock.create.mockResolvedValue({
+      idSerie: 400,
+      idSessao: dto.idSessao,
+      idExercicio: dto.idExercicio,
+      numeroSerie: dto.numeroSerie,
+      repsRealizadas: dto.repsRealizadas,
+    } as any);
+
+    const resultado = await sut.execute(dto);
+
+    expect(resultado.concluido).toBe(true);
   });
 });

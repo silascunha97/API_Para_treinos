@@ -57,31 +57,65 @@ model Pessoa {
   peso                Decimal?       @db.Decimal(5, 2)
   altura              Decimal?       @db.Decimal(3, 2)
   taxaMetabolicaBasal Decimal?       @map("taxa_metabolica_basal") @db.Decimal(6, 2)
+  metaSemanalTreinos  Int            @default(3) @map("meta_semanal_treinos")
   sessoesTreino       SessaoTreino[]
+  treinos             Treino[]
   usuario             Usuario?
 
   @@map("pessoa")
 }
 
 model Exercicio {
-  idExercicio   Int      @id @default(autoincrement()) @map("id_exercicio")
-  nomeExercicio String   @map("nome_exercicio") @db.VarChar(100)
-  grupoMuscular String?  @map("grupo_muscular") @db.VarChar(50)
-  permiteCarga  Boolean  @default(true) @map("permite_carga")
-  tipoExercicio TipoExercicio @default(DINAMICO) @map("tipo_exercicio")
-  series        Series[]
+  idExercicio         Int               @id @default(autoincrement()) @map("id_exercicio")
+  nomeExercicio       String            @map("nome_exercicio") @db.VarChar(100)
+  grupoMuscular       String?           @map("grupo_muscular") @db.VarChar(50)
+  musculosSecundarios String[]          @default([]) @map("musculos_secundarios")
+  permiteCarga        Boolean           @default(true) @map("permite_carga")
+  tipoExercicio       TipoExercicio     @default(DINAMICO) @map("tipo_exercicio")
+  series              Series[]
+  treinoItens         TreinoExercicio[]
 
   @@map("exercicio")
+}
+
+// Modelo/plano de treino (ex: "Treino A - Peito e Tríceps"), atribuído opcionalmente
+// a um dia fixo da semana para alimentar a home (treinoHoje).
+model Treino {
+  id        Int               @id @default(autoincrement())
+  idPessoa  Int               @map("id_pessoa")
+  titulo    String            @db.VarChar(100)
+  diaSemana Int?              @map("dia_semana") // 0=domingo .. 6=sábado; null = sem dia fixo
+  ativo     Boolean           @default(true)
+  criadoEm  DateTime          @default(now()) @map("criado_em")
+  pessoa    Pessoa            @relation(fields: [idPessoa], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_treino_pessoa")
+  itens     TreinoExercicio[]
+  sessoes   SessaoTreino[]
+
+  @@map("treino")
+}
+
+model TreinoExercicio {
+  id          Int       @id @default(autoincrement())
+  idTreino    Int       @map("id_treino")
+  idExercicio Int       @map("id_exercicio")
+  ordem       Int       @default(0)
+  treino      Treino    @relation(fields: [idTreino], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_treino_exercicio_treino")
+  exercicio   Exercicio @relation(fields: [idExercicio], references: [idExercicio], onDelete: Cascade, onUpdate: NoAction, map: "fk_treino_exercicio_exercicio")
+
+  @@unique([idTreino, idExercicio])
+  @@map("treino_exercicio")
 }
 
 model SessaoTreino {
   idSessao       Int       @id @default(autoincrement()) @map("id_sessao")
   idPessoa       Int       @map("id_pessoa")
+  idTreino       Int?      @map("id_treino")
   dataHoraInicio DateTime  @map("data_hora_inicio") @db.Timestamp(6)
   dataHoraFim    DateTime? @map("data_hora_fim") @db.Timestamp(6)
   observacoes    String?
   series         Series[]
   pessoa         Pessoa    @relation(fields: [idPessoa], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_sessao_pessoa")
+  treino         Treino?   @relation(fields: [idTreino], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_sessao_treino")
 
   @@map("sessao_treino")
 }

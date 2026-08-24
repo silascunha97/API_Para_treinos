@@ -3,6 +3,7 @@ export interface IPessoaProps {
   peso?: number | null;
   altura?: number | null;
   taxaMetabolicaBasal?: number | null;
+  metaSemanalTreinos?: number;
 }
 
 export class Pessoa {
@@ -10,6 +11,7 @@ export class Pessoa {
   public readonly peso: number | null;
   public readonly altura: number | null;
   public readonly taxaMetabolicaBasal: number | null;
+  public readonly metaSemanalTreinos: number;
 
   constructor(props: IPessoaProps) {
     // 1. Validação de regras de negócio (Guard Clause)
@@ -25,5 +27,6 @@ export class Pessoa {
     this.peso = props.peso ?? null;
     this.altura = props.altura ?? null;
     this.taxaMetabolicaBasal = props.taxaMetabolicaBasal ?? null;
+    this.metaSemanalTreinos = props.metaSemanalTreinos ?? 3;
   }
 }

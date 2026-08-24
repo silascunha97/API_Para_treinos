@@ -1,0 +1,52 @@
+# Provisionamento automático de datasources do Grafana — evita configurar Prometheus/Tempo
+# manualmente pela UI a cada "docker compose up" (o volume do Grafana já é persistente, mas
+# isso também deixa o setup reproduzível/versionado em vez de depender de clicar na UI uma vez).
+#
+# UIDs fixos (não gerados automaticamente) para que o Tempo consiga referenciar o Prometheus
+# nos mapeamentos de trace-to-metrics/service-graph abaixo.
+
+apiVersion: 1
+
+datasources:
+  - uid: prometheus
+    name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      timeInterval: 15s
+      # Habilita o link "View exemplar" no histograma -> trace, quando o metrics-generator
+      # do Tempo escreve exemplars via remote_write (ver observability/tempo/tempo.yaml).
+      exemplarTraceIdDestinations:
+        - datasourceUid: tempo
+          name: trace_id
+
+  - uid: tempo
+    name: Tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    jsonData:
+      # "Trace to metrics": a partir de um trace aberto no Explore, pula direto pras
+      # métricas de rate/erro/duração daquele serviço/operação (geradas pelo
+      # metrics-generator do Tempo a partir dos próprios spans).
+      tracesToMetrics:
+        datasourceUid: prometheus
+        spanStartTimeShift: '-5m'
+        spanEndTimeShift: '5m'
+        queries:
+          - name: 'Requests rate'
+            query: 'sum(rate(traces_spanmetrics_calls_total{$$__tags}[5m]))'
+          - name: 'p95 duration'
+            query: 'histogram_quantile(0.95, sum(rate(traces_spanmetrics_latency_bucket{$$__tags}[5m])) by (le))'
+      # Service graph (nós = serviços, arestas = chamadas entre eles com taxa/latência/erro)
+      # derivado pelo processor "service-graphs" do metrics-generator do Tempo.
+      serviceMap:
+        datasourceUid: prometheus
+      nodeGraph:
+        enabled: true
+      search:
+        hide: false
+      lokiSearch:
+        datasourceUid: ''

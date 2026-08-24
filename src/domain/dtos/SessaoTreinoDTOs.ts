@@ -1,5 +1,6 @@
 export interface IniciarSessaoTreinoDTO {
   idPessoa: number;
+  idTreino?: number | null;
   dataHoraInicio?: Date;
   observacoes?: string;
 }

@@ -40,9 +40,105 @@ services:
     ports:
       - "5672:5672"   # Porta do protocolo AMQP (mensageria)
       - "15672:15672" # Porta da interface gráfica web (Management Plugin)
+      - "15692:15692" # Métricas Prometheus nativas (plugin rabbitmq_prometheus)
     environment:
       RABBITMQ_DEFAULT_USER: guest
       RABBITMQ_DEFAULT_PASS: guest
+    # A imagem "-management" já vem com o plugin de management habilitado, mas não o
+    # rabbitmq_prometheus (fila/consumer/mensagens pendentes nativas) — habilita os dois no
+    # boot em vez de depender de uma imagem customizada só para isso.
+    command: >
+      sh -c "rabbitmq-plugins enable --offline rabbitmq_prometheus && rabbitmq-server"
+    healthcheck:
+      # Sem isso, "depends_on: condition: service_started" considera o RabbitMQ pronto assim
+      # que o container inicia — antes do rabbitmq-plugins enable terminar e o broker aceitar
+      # conexões AMQP. Resultado real observado: a API subia achando o RabbitMQ disponível,
+      # o consumidor (startTreinoWorkers) falhava com ECONNREFUSED no boot e, sem retry,
+      # ficava sem consumidor pelo resto do processo. "service_healthy" resolve isso.
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # --- Observabilidade ---
+
+  # Backend de tracing: recebe traces via OTLP (HTTP :4318 / gRPC :4317) direto do SDK
+  # OpenTelemetry da API. Grafana Tempo, não Jaeger: é o backend de tracing nativo do
+  # Grafana — dá busca por TraceQL direto no Explore, e o metrics-generator (abaixo) deriva
+  # métricas de latência/erro e o service graph a partir dos próprios traces, sem precisar
+  # instrumentar isso separadamente. Usa storage "local" (disco do container via volume),
+  # que dispensa configurar S3/GCS só para rodar local — ver observability/tempo/tempo.yaml.
+  # Trocar de backend depois é só mudar OTEL_EXPORTER_OTLP_ENDPOINT na API; nenhum código muda.
+  tempo:
+    image: grafana/tempo:2.10.8
+    container_name: api_treinos_tempo
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./observability/tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo_data:/var/tempo
+    ports:
+      - "3200:3200"   # API HTTP do Tempo (consultada pelo datasource do Grafana)
+      - "4318:4318"   # OTLP/HTTP (usado pela API)
+      - "4317:4317"   # OTLP/gRPC
+
+  # Métricas nativas do PostgreSQL (conexões, atividade, tamanho de banco) para
+  # complementar as métricas de query que a própria API já expõe via Prisma.
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.15.0
+    container_name: api_treinos_postgres_exporter
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "postgresql://postgres:mysecretpassword@postgres:5432/graphql_db?sslmode=disable"
+    ports:
+      - "9187:9187"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: api_treinos_prometheus
+    restart: unless-stopped
+    # --web.enable-remote-write-receiver: permite que o metrics-generator do Tempo escreva
+    # métricas derivadas de spans (span-metrics/service-graph) aqui via remote_write — é o
+    # que possibilita pivotar de uma métrica de latência para o trace que a originou.
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-remote-write-receiver"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      - postgres-exporter
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    container_name: api_treinos_grafana
+    restart: unless-stopped
+    environment:
+      # Credenciais só de dev, mesmo padrão das demais senhas já hardcoded neste arquivo
+      # (postgres/rabbitmq) — não usar em produção sem trocar por secrets de verdade.
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      # Feature toggle necessária para o painel de "Trace to metrics"/service graph do
+      # datasource do Tempo.
+      GF_FEATURE_TOGGLES_ENABLE: traceqlSearch
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3001:3000"
+    depends_on:
+      - prometheus
+      - tempo
+
   # --- API Express + GraphQL ---
   api:
     build:
@@ -56,21 +152,45 @@ services:
       PORT: 4000
       NODE_ENV: development
       DATABASE_URL: postgresql://postgres:mysecretpassword@postgres:5432/graphql_db
-      REDIS_URL: redis://redis:6379
+      # RedisAdapter (src/infrastructure/providers/RedisAdapter.ts) lê REDIS_HOST/REDIS_PORT,
+      # não REDIS_URL — usar o nome errado aqui fazia cair no fallback "localhost", que
+      # dentro do container aponta pra si mesmo (não pro serviço redis), causando ECONNREFUSED.
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # RabbitMQAdapter (main/factories/sessaoTreinoFactory.ts) lê RABBITMQ_URI; mesmo problema.
+      RABBITMQ_URI: amqp://guest:guest@rabbitmq:5672
+
+      # Observabilidade (ver src/infrastructure/observability/config.ts). Métricas Prometheus
+      # e health checks continuam ativos mesmo se OBSERVABILITY_ENABLED=false — só desliga o
+      # tracing.
+      OBSERVABILITY_ENABLED: "true"
+      OTEL_SERVICE_NAME: workout-tracker-api
+      # Nome do serviço "tempo" resolve via DNS interno do Compose, igual postgres/redis/rabbitmq.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318/v1/traces
+      OTEL_TRACES_SAMPLER: parentbased_traceidratio
+      # 100% de amostragem em dev pra sempre ter o trace de qualquer request no Tempo; em
+      # produção isso deve cair (ex.: "0.1") via override de ambiente, não editando este arquivo.
+      OTEL_TRACES_SAMPLER_ARG: "1"
+      LOG_LEVEL: debug
 
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_started
+      rabbitmq:
+        condition: service_healthy
+      tempo:
+        condition: service_started
 
     ports:
       - "4000:4000"
 
-    # Descomente para habilitar Live Reload em desenvolvimento:
-    # volumes:
-    #   - .:/app
-    #   - /app/node_modules
+    # Sem bind mount: o CMD roda o JS já compilado (dist/), não nodemon/ts-node,
+    # então montar ".:/app" aqui não dava live-reload de verdade — só sobrescrevia o
+    # dist/ recém-buildado da imagem pelo dist/ (possivelmente desatualizado) do host
+    # a cada "up", fazendo o container rodar código antigo silenciosamente.
+    # Para live-reload de verdade, rode a API via "npm run dev" fora do Docker.
 
 
 # --- Volumes persistentes ---
@@ -79,4 +199,13 @@ volumes:
     driver: local
 
   redis_data:
+    driver: local
+
+  prometheus_data:
+    driver: local
+
+  grafana_data:
+    driver: local
+
+  tempo_data:
     driver: local

@@ -1,5 +1,5 @@
 import { ICacheProvider } from '../../domain/providers/ICacheProvider';
-import { ISessaoTreinoRepository } from '@src/domain/shared/repositories/ISessaoTreinoRepository';
+import { ISessaoTreinoRepository } from '../../domain/shared/repositories/ISessaoTreinoRepository';
 import { ISessaoTreino } from '../../domain/entities/SessaoTreino';
 import { IniciarSessaoTreinoDTO, FinalizarSessaoTreinoDTO } from '../../domain/dtos/SessaoTreinoDTOs';
 import { IPaginatedResult, IPaginationParams } from '../../domain/shared/types/Pagination';

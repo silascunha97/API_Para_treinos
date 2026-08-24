@@ -1,4 +1,4 @@
-import { CriarExercicioUseCase } from '../exercicio/CriarExercicioUseCase';
+import { CriarExercicioUseCase } from './CriarExercicioUseCase';
 import { IExercicioRepository } from '../../../domain/repositories/IExercicioRepository';
 import { Exercicio, IExercicioProps } from '../../../domain/entities/Exercicio';
 
@@ -80,5 +80,19 @@ describe('CriarExercicioUseCase', () => {
     expect(exercicio).toHaveProperty('idExercicio');
     expect(exercicio.nomeExercicio).toBe('Barra Fixa com Carga');
     expect(exercicioRepo.exercicios).toHaveLength(1);
+  });
+
+  it('deve lançar exceção se o nome do exercício não for informado', async () => {
+    await expect(
+      useCase.execute({ nomeExercicio: '' })
+    ).rejects.toThrow('O nome do exercício é obrigatório.');
+
+    expect(exercicioRepo.exercicios).toHaveLength(0);
+  });
+
+  it('deve lançar exceção se o nome do exercício contiver apenas espaços em branco', async () => {
+    await expect(
+      useCase.execute({ nomeExercicio: '   ' })
+    ).rejects.toThrow('O nome do exercício é obrigatório.');
   });
 });

@@ -1,4 +1,4 @@
-import { ProvedorAutenticacao } from '@src/generated/prisma/client';
+import { ProvedorAutenticacao } from '../../../generated/prisma/client';
 import { AuthResponseDTO } from '../../../domain/dtos/AuthDTOs';
 import { IUsuarioRepository } from '../../../domain/repositories/IUsuarioRepository';
 import { IContaRepository } from '../../../domain/repositories/IContaRepository';
@@ -54,7 +54,7 @@ export class AutenticarComGoogleUseCase {
           nome: googleUser.nome,
           email: googleUser.email,
           senha: '', // Senha vazia para satisfazer o tipo CriarContaDTO, pois o login é estritamente via Google
-          senhaHash: '', // Senha nula/vazia pois o login é estritamente via Google
+          senhaHash: 'GOOGLE_SOCIAL_LOGIN', // Senha nula/vazia pois o login é estritamente via Google
         });
       }
 
