@@ -1,4 +1,4 @@
-import { ISerieRepository } from '../../../domain/repositories/ISerieRepository';
+import { ISerieRepository } from '../../../domain/shared/repositories/ISerieRepository';
 import { RegistrarSerieDTO, SerieResponseDTO } from '../../../domain/dtos/SerieDTOs';
 import { SeriesEntity } from '../../../domain/entities/Serie';
 
@@ -7,8 +7,8 @@ export class RegistrarSerieUseCase {
 
   async execute(dto: RegistrarSerieDTO): Promise<SerieResponseDTO> {
     // 1. Validação de Métrica Mínima
-    const temReps = dto.repsRealizadas !== undefined && dto.repsRealizadas > 0;
-    const temIsometria = dto.tempoIsometriaSeg !== undefined && dto.tempoIsometriaSeg > 0;
+    const temReps = dto.repsRealizadas != null && dto.repsRealizadas > 0;
+    const temIsometria = dto.tempoIsometriaSeg != null && dto.tempoIsometriaSeg > 0;
 
     if (!temReps && !temIsometria) {
       throw new Error('A série deve conter repetições registradas ou tempo de isometria.');

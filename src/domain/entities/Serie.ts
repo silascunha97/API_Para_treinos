@@ -10,6 +10,9 @@ export interface SeriesEntity {
   concluido?: boolean;
 }
 
+// Alias de leitura usado pelos repositórios (mesma forma de SeriesEntity).
+export type ISerie = SeriesEntity;
+
 // Value Object / Helper de validação do domínio
 export class SeriesExecutionHelper {
   static isIsometricaPura(serie: SeriesEntity): boolean {

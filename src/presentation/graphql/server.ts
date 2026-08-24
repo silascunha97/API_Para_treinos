@@ -8,6 +8,9 @@ import { formatGraphQLError } from '../errors/formatError';
 import { resolvers } from './resolvers'; // Import actual resolvers
 import { typeDefs } from './typeDefs';
 import { startTreinoWorkers } from '../../infrastructure/workers/treinoMetricsWorker';
+import { httpMetricsMiddleware } from '../../infrastructure/observability/metrics/httpMetrics';
+import { createGraphQLMetricsPlugin } from '../../infrastructure/observability/metrics/graphqlMetrics';
+import { registerObservabilityRoutes } from '../http/observabilityRoutes';
 
 
 export async function createGraphQLServer(): Promise<{
@@ -16,13 +19,37 @@ export async function createGraphQLServer(): Promise<{
 }> {
   const app = express();
   const httpServer = http.createServer(app);
+
+  // Introspection expõe todo o schema GraphQL (tipos, campos, mutations, docs)
+  // a qualquer cliente, mesmo não autenticado — em produção isso facilita
+  // reconhecimento da API por um atacante e não deve ficar disponível.
+  // O @apollo/server v5 já teria esse mesmo comportamento por padrão
+  // (introspection = isDev quando a opção não é informada), mas deixamos
+  // explícito aqui para não depender de um default implícito da lib, que
+  // pode mudar entre versões, e para o comportamento em produção ficar
+  // auditável só de olhar este arquivo.
+  const introspectionHabilitada = process.env.NODE_ENV !== 'production';
+
   const server = new ApolloServer<GraphQLContext>({
     typeDefs,
     resolvers, // Use actual resolvers
     formatError: formatGraphQLError,
+    introspection: introspectionHabilitada,
+    // Métricas por operação GraphQL (rate/latência/erro, ver graphqlMetrics.ts). O tracing
+    // por operação/resolver já é coberto pela auto-instrumentação OpenTelemetry registrada
+    // em observability/tracing/instrumentation.ts, então não duplicamos spans aqui.
+    plugins: [createGraphQLMetricsPlugin<GraphQLContext>()],
   });
 
   await server.start();
+
+  // Métricas HTTP (todas as rotas, inclusive /graphql) — precisa vir antes das rotas para
+  // capturar status/duração de toda requisição que passar pelo Express.
+  app.use(httpMetricsMiddleware);
+
+  // Endpoints de observabilidade (liveness/readiness/scrape do Prometheus), separados do
+  // /graphql.
+  registerObservabilityRoutes(app);
 
   app.use(
     '/graphql',

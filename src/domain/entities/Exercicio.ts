@@ -6,6 +6,19 @@ export interface IExercicioProps {
   tipoExercicio?: 'DINAMICO' | 'ISOMETRICO';
 }
 
+// Forma "de leitura" de um exercício (ex: retorno de repositório), mais ampla que
+// IExercicioProps: idExercicio pode estar ausente em memória, grupoMuscular pode ser
+// nulo no banco, e tipoExercicio inclui valores (como HIBRIDO) que o schema Prisma
+// já aceita mas que a entidade de domínio ainda não sabe validar/criar.
+export interface IExercicio {
+  idExercicio: number | undefined;
+  nomeExercicio: string;
+  grupoMuscular: string | null;
+  musculosSecundarios?: string[];
+  permiteCarga: boolean;
+  tipoExercicio: 'DINAMICO' | 'ISOMETRICO' | 'HIBRIDO';
+}
+
 export class Exercicio {
   public readonly idExercicio: number | undefined;
   public readonly nomeExercicio: string;

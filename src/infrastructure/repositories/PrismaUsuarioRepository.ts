@@ -1,11 +1,11 @@
-import { IUsuarioRepository, UsuarioEntity } from '../../domain/repositories/IUsuarioRepository';
+import { IUsuarioRepository, UsuarioEntity, AtualizarUsuarioDTO } from '../../domain/repositories/IUsuarioRepository';
 import { CriarContaDTO } from '../../domain/dtos/AuthDTOs';
 import { prisma } from '../database/prisma/prismaClient'; // Importe a sua instância Singleton do Prisma aqui.
 
-// Importe a sua instância Singleton do Prisma aqui. 
+// Importe a sua instância Singleton do Prisma aqui.
 // Exemplo: import { prisma } from '../database/prismaClient';
 export class PrismaUsuarioRepository implements IUsuarioRepository {
-  
+
   async findByEmail(email: string): Promise<UsuarioEntity | null> {
     const usuario = await prisma.usuario.findUnique({
       where: { email },
@@ -29,7 +29,17 @@ export class PrismaUsuarioRepository implements IUsuarioRepository {
         idPessoa: data.idPessoa ?? null, // Converte undefined para null, se idPessoa for opcional
       },
     });
-    
+
     return novoUsuario;
+  }
+
+  async update(data: AtualizarUsuarioDTO): Promise<UsuarioEntity> {
+    const { id, ...resto } = data;
+    const usuarioAtualizado = await prisma.usuario.update({
+      where: { id },
+      data: resto,
+    });
+
+    return usuarioAtualizado;
   }
 }

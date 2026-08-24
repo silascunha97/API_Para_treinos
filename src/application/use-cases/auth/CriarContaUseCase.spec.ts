@@ -36,6 +36,15 @@ class InMemoryUsuarioRepository implements IUsuarioRepository {
     return found ? (found as unknown as UsuarioEntity) : null;
   }
 
+  async update(data: { id: number; nome?: string; email?: string; avatarUrl?: string; idPessoa?: number }): Promise<UsuarioEntity> {
+    const usuario = this.usuarios.find((u) => u.id === data.id);
+    if (!usuario) {
+      throw new Error('Usuário não encontrado.');
+    }
+    Object.assign(usuario, data);
+    return usuario as unknown as UsuarioEntity;
+  }
+
   async findByEmail(email: string): Promise<UsuarioEntity | null> {
     const found = this.usuarios.find((u) => u.email === email);
     return found ? (found as unknown as UsuarioEntity) : null;
@@ -103,12 +112,12 @@ describe('CriarContaUseCase', () => {
 
     const resultado = await useCase.execute(input);
 
-    expect(resultado).toHaveProperty('id');
+    expect(resultado.usuario).toHaveProperty('id');
     expect(resultado.usuario.email).toBe('augusto@teste.com'); // Corrigido para acessar via 'usuario'
     expect(resultado.accessToken).toBeDefined();
     expect(resultado.refreshToken).toBeDefined();
     expect(usuarioRepo.usuarios).toHaveLength(1); // Garante que o array não está vazio
-    expect(usuarioRepo.usuarios[0]!.senhaHash).toBe('hashed_SenhaSegura123');
+    expect(usuarioRepo.usuarios[0]!.senhaHash).toBe('SenhaSegura123_hashed');
   });
 
   it('não deve permitir criar conta com e-mail já cadastrado', async () => {
@@ -127,5 +136,38 @@ describe('CriarContaUseCase', () => {
     };
 
     await expect(useCase.execute(input)).rejects.toThrow('E-mail já cadastrado no sistema.');
+  });
+
+  it('deve incluir o idPessoa no retorno quando o usuário criado já tiver perfil vinculado', async () => {
+    // Cenário de borda: o repositório de usuários retorna um registro que já
+    // nasce com idPessoa preenchido (ex: fluxo de convite/migração).
+    const usuarioComPessoaRepo: IUsuarioRepository = {
+      findByEmail: async () => null,
+      findById: async () => null,
+      create: async (data) => ({
+        id: 42,
+        nome: data.nome,
+        email: data.email,
+        idPessoa: 7,
+      }),
+      update: async () => {
+        throw new Error('Não implementado neste teste.');
+      },
+    };
+
+    const useCaseComPessoaVinculada = new CriarContaUseCase(
+      usuarioComPessoaRepo,
+      refreshTokenRepo,
+      passwordHasher,
+      tokenProvider
+    );
+
+    const resultado = await useCaseComPessoaVinculada.execute({
+      nome: 'Augusto Silva',
+      email: 'comperfil@teste.com',
+      senha: 'SenhaSegura123',
+    });
+
+    expect(resultado.usuario.idPessoa).toBe(7);
   });
 });

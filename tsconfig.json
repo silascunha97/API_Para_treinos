@@ -9,6 +9,8 @@
     "paths": {
       "@src/*": ["src/*"]
     },
+    // Necessário para os decorators do NestJS (ex.: @Injectable() em AuthGuard.ts)
+    "experimentalDecorators": true,
     // Environment Settings
     // See also https://aka.ms/tsconfig/module
     "module": "commonjs",

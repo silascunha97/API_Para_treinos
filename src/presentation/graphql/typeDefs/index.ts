@@ -1,66 +1,146 @@
 export const typeDefs = `#graphql
 
-  input AutenticarGoogleInput {
-  idToken: String!
-  }
-
-  # --- AUTENTICAÇÃO E USUÁRIO ---
+  # --- AUTENTICAÇÃO E CONTA ---
   type Usuario {
     id: ID!
-    nome: String!
-    email: String!
-    idPessoa: ID
+    pessoa: Pessoa
   }
 
   type AuthPayload {
-    usuario: Usuario!
     accessToken: String!
     refreshToken: String!
+    usuario: Usuario!
   }
 
   input RegistrarInput {
     nome: String!
     email: String!
     senha: String!
-    idPessoa: Int
   }
 
-  input LoginInput {
-    email: String!
-    senha: String!
-  }
-
-  # --- METADADOS E PAGINAÇÃO ---
-  type MetaPaginacao {
-    totalRegistros: Int!
-    paginaAtual: Int!
-    limitePorPagina: Int!
-    totalPaginas: Int!
-    temProximaPagina: Boolean!
-    temPaginaAnterior: Boolean!
-  }
-
-  # --- ENTIDADES BASE ---
+  # --- PESSOA / PERFIL ---
   type Pessoa {
     id: ID!
+    nome: String!
+    email: String!
+    fotoUrl: String
+    metaSemanalTreinos: Int!
     peso: Float
     altura: Float
     taxaMetabolicaBasal: Float
   }
 
-  type Exercicio {
-    idExercicio: ID!
-    nomeExercicio: String!
-    grupoMuscular: String
-    permiteCarga: Boolean!
+  input AtualizarPessoaInput {
+    nome: String
+    email: String
+    fotoUrl: String
+    metaSemanalTreinos: Int
+    peso: Float
+    altura: Float
+    taxaMetabolicaBasal: Float
   }
 
-  type SessaoTreino {
-    idSessao: ID!
-    idPessoa: ID!
-    dataHoraInicio: String!
-    dataHoraFim: String
+  # --- EXERCÍCIOS ---
+  type HistoricoCarga {
+    data: String!
+    pesoKg: Float
+    repeticoes: Int
+  }
+
+  enum TipoExercicio {
+    DINAMICO
+    ISOMETRICO
+    HIBRIDO
+  }
+
+  type Exercicio {
+    id: ID!
+    nome: String!
+    grupoMuscular: String
+    musculosSecundarios: [String!]!
+    cargaMaximaKg: Float
+    permiteCarga: Boolean!
+    tipoExercicio: TipoExercicio!
+    historicoCargas: [HistoricoCarga!]!
+  }
+
+  input CriarExercicioInput {
+    nome: String!
+    grupoMuscular: String
+    musculosSecundarios: [String!]
+    permiteCarga: Boolean
+  }
+
+  # --- MÉTRICAS ---
+  type MetricasResumo {
+    volumeSemanalTon: Float!
+    variacaoVolumePercentual: Float!
+    frequenciaSemanal: Int!
+    mediaFrequenciaSemanas: Float!
+    seriesConcluidas: Int!
+    ultimoTreinoTexto: String!
+  }
+
+  type EvolucaoVolumeSemana {
+    semana: String!
+    volumeTon: Float!
+  }
+
+  type MelhorMarca {
+    exercicioId: ID!
+    exercicioNome: String!
+    cargaKg: Float!
+    repeticoes: Int!
+    diasAtras: Int!
+  }
+
+  # --- TREINO / SESSÃO DE TREINO ---
+  type TreinoResumo {
+    id: ID!
+    titulo: String!
+    quantidadeExercicios: Int!
+    exerciciosResumo: String!
+  }
+
+  type SuaSemana {
+    treinosRealizados: Int!
+    treinosMeta: Int!
+    volumeSemanalTon: Float!
+    variacaoVolumePercentual: Float!
+    frequenciaPercentual: Float!
+    seriesSemana: Int!
+  }
+
+  type UltimoTreinoResumo {
+    id: ID!
+    titulo: String!
+    quando: String!
+    duracaoMinutos: Int
+    volumeTotalTon: Float!
+  }
+
+  enum SessaoTreinoStatus {
+    EM_ANDAMENTO
+    FINALIZADA
+  }
+
+  type SessaoTreinoResumo {
+    id: ID!
+    status: SessaoTreinoStatus!
+    inicioEm: String!
+    duracaoMinutos: Int
+    volumeTotalKg: Float
+  }
+
+  input FinalizarSessaoInput {
     observacoes: String
+  }
+
+  # --- SÉRIES ---
+  enum TipoExecucaoSerie {
+    DINAMICA
+    ISOMETRICA
+    DINAMICA_COM_PAUSA_ISOMETRICA
   }
 
   type Serie {
@@ -69,49 +149,11 @@ export const typeDefs = `#graphql
     idExercicio: ID!
     numeroSerie: Int!
     repsRealizadas: Int
+    tempoIsometriaSeg: Int
+    tempoPausaIsometricaSeg: Int
     cargaAdicional: Float
-    concluido: Boolean
-  }
-
-  # --- TIPOS PAGINADOS (WRAPPERS) ---
-  type PaginaPessoas {
-    dados: [Pessoa!]!
-    meta: MetaPaginacao!
-  }
-
-  type PaginaExercicios {
-    dados: [Exercicio!]!
-    meta: MetaPaginacao!
-  }
-
-  # --- INPUTS (DTOs) ---
-  input CreatePessoaInput {
-    peso: Float
-    altura: Float
-    taxaMetabolicaBasal: Float
-  }
-
-  input UpdatePessoaInput {
-    id: ID!
-    peso: Float
-    altura: Float
-    taxaMetabolicaBasal: Float
-  }
-
-  input CreateExercicioInput {
-    nomeExercicio: String!
-    grupoMuscular: String
-    permiteCarga: Boolean
-  }
-
-  input IniciarSessaoTreinoInput {
-    idPessoa: ID!
-    observacoes: String
-  }
-
-  input FinalizarSessaoTreinoInput {
-    idSessao: ID!
-    observacoes: String
+    concluido: Boolean!
+    tipoExecucaoSinalizada: TipoExecucaoSerie!
   }
 
   input RegistrarSerieInput {
@@ -119,6 +161,8 @@ export const typeDefs = `#graphql
     idExercicio: ID!
     numeroSerie: Int!
     repsRealizadas: Int
+    tempoIsometriaSeg: Int
+    tempoPausaIsometricaSeg: Int
     cargaAdicional: Float
     concluido: Boolean
   }
@@ -127,39 +171,42 @@ export const typeDefs = `#graphql
   type Query {
     healthCheck: String!
 
-    # Autenticação
-    me: Usuario
-
-    # Pessoas
-    obterPessoaPorId(id: ID!): Pessoa
-    listarPessoas(pagina: Int = 1, limite: Int = 10): PaginaPessoas!
+    # Perfil
+    meuPerfil: Pessoa
 
     # Exercícios
-    obterExercicioPorId(idExercicio: ID!): Exercicio
-    listarExercicios: [Exercicio!]!
+    exercicios(busca: String, grupoMuscular: String): [Exercicio!]!
+    exercicio(id: ID!): Exercicio
 
-    # Sessões e Séries
-    obterSessaoAtiva(idPessoa: ID!): SessaoTreino
-    listarSeriesPorSessao(idSessao: ID!): [Serie!]!
+    # Métricas
+    metricasResumo: MetricasResumo!
+    evolucaoVolume: [EvolucaoVolumeSemana!]!
+    melhoresMarcas: [MelhorMarca!]!
+
+    # Home / Treino
+    treinoHoje: TreinoResumo
+    suaSemana: SuaSemana!
+    ultimoTreino: UltimoTreinoResumo
   }
 
   type Mutation {
     # Autenticação
     registrar(input: RegistrarInput!): AuthPayload!
-    login(input: LoginInput!): AuthPayload!
-    autenticarComGoogle(input: AutenticarGoogleInput!): AuthPayload!
+    autenticarComSenha(email: String!, senha: String!): AuthPayload!
+    autenticarComGoogle(idToken: String!): AuthPayload!
 
-    # Pessoas
-    criarPessoa(input: CreatePessoaInput!): Pessoa!
-    atualizarPessoa(input: UpdatePessoaInput!): Pessoa!
-    deletarPessoa(id: ID!): Boolean!
+    # Perfil
+    atualizarPessoa(input: AtualizarPessoaInput!): Pessoa!
 
     # Exercícios
-    criarExercicio(input: CreateExercicioInput!): Exercicio!
+    criarExercicio(input: CriarExercicioInput!): Exercicio!
 
-    # Sessões e Séries
-    iniciarSessao(input: IniciarSessaoTreinoInput!): SessaoTreino!
-    finalizarSessao(input: FinalizarSessaoTreinoInput!): SessaoTreino!
+    # Sessão de treino
+    # treinoId é opcional: omitido, inicia uma sessão "livre" sem treino/plano associado.
+    iniciarSessaoTreino(treinoId: ID): SessaoTreinoResumo!
+    finalizarSessaoTreino(sessaoId: ID!, dados: FinalizarSessaoInput!): SessaoTreinoResumo!
+
+    # Séries
     registrarSerie(input: RegistrarSerieInput!): Serie!
   }
 `;

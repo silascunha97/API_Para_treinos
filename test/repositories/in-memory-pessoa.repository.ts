@@ -1,43 +1,47 @@
 import { IPessoaRepository } from '../../src/domain/repositories/IPessoaRepository';
-import { IPessoa } from '../../src/domain/entities/Pessoa';
+import { Pessoa } from '../../src/domain/entities/Pessoa';
+import { CreatePessoaDTO, UpdatePessoaDTO } from '../../src/domain/dtos/PessoaDTOs';
 
 export class InMemoryPessoaRepository implements IPessoaRepository {
-  public items: IPessoa[] = [];
+  public items: Pessoa[] = [];
 
-  async findById(id: number): Promise<IPessoa | null> {
+  async findById(id: number): Promise<Pessoa | null> {
     const pessoa = this.items.find((item) => item.id === id);
     return pessoa ?? null;
   }
 
-  async create(data: Omit<IPessoa, 'id'>): Promise<IPessoa> {
-    const novaPessoa: IPessoa = {
+  async create(data: CreatePessoaDTO): Promise<Pessoa> {
+    const novaPessoa: Pessoa = {
       id: this.items.length + 1,
       peso: data.peso ?? null,
       altura: data.altura ?? null,
       taxaMetabolicaBasal: data.taxaMetabolicaBasal ?? null,
+      metaSemanalTreinos: data.metaSemanalTreinos ?? 3,
     };
 
     this.items.push(novaPessoa);
     return novaPessoa;
   }
-  // The original update method signature in IPessoaRepository is `update(data: UpdatePessoaDTO): Promise<IPessoa>;`
-  // This in-memory implementation uses `id` and `Partial<IPessoa>` which is different.
-  // For the purpose of fixing the `PessoaEntity` error, I'll adapt this method to use `IPessoa`.
-  // If the goal was to strictly adhere to `IPessoaRepository`'s `update` signature, `UpdatePessoaDTO` would be needed.
-  async update(data: { id: number } & Partial<IPessoa>): Promise<IPessoa> {
+
+  async update(data: UpdatePessoaDTO): Promise<Pessoa> {
     const { id, ...updateData } = data;
     const index = this.items.findIndex((item) => item.id === id);
+    const pessoaAtual = this.items[index];
 
-    if (index === -1) {
+    if (index === -1 || !pessoaAtual) {
       throw new Error('Pessoa não encontrada.');
     }
 
-    this.items[index] = {
-      ...this.items[index],
-      ...updateData,
+    const pessoaAtualizada: Pessoa = {
+      id: pessoaAtual.id,
+      peso: updateData.peso ?? pessoaAtual.peso,
+      altura: updateData.altura ?? pessoaAtual.altura,
+      taxaMetabolicaBasal: updateData.taxaMetabolicaBasal ?? pessoaAtual.taxaMetabolicaBasal,
+      metaSemanalTreinos: updateData.metaSemanalTreinos ?? pessoaAtual.metaSemanalTreinos,
     };
 
-    return this.items[index];
+    this.items[index] = pessoaAtualizada;
+    return pessoaAtualizada;
   }
 
   async delete(id: number): Promise<boolean> {

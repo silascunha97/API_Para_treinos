@@ -1,0 +1,106 @@
+{
+  "title": "Redis & RabbitMQ",
+  "uid": "workout-redis-rabbitmq",
+  "schemaVersion": 39,
+  "version": 1,
+  "tags": ["workout-tracker-api"],
+  "timezone": "browser",
+  "time": { "from": "now-6h", "to": "now" },
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Redis — Operações/s por tipo",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum by (operation) (rate(redis_operations_total[5m]))", "legendFormat": "{{operation}}" }]
+    },
+    {
+      "id": 2,
+      "title": "Redis — P95 de latência por operação",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(redis_operation_duration_seconds_bucket[5m])))",
+          "legendFormat": "{{operation}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Redis — Erros/s e conexão",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (operation) (rate(redis_errors_total[5m]))", "legendFormat": "erros/s: {{operation}}" },
+        { "expr": "redis_connection_up", "legendFormat": "connection up" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "RabbitMQ — Publish rate",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (queue, status) (rate(rabbitmq_messages_published_total[5m]))", "legendFormat": "{{queue}} ({{status}})" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "RabbitMQ — Consume rate",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (queue, status) (rate(rabbitmq_messages_consumed_total[5m]))", "legendFormat": "{{queue}} ({{status}})" }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "RabbitMQ — Falhas (publish/consume)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "sum by (queue, stage) (rate(rabbitmq_errors_total[5m]))", "legendFormat": "{{queue}}/{{stage}}" }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "RabbitMQ — Tempo de processamento (P95)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, queue) (rate(rabbitmq_processing_duration_seconds_bucket[5m])))",
+          "legendFormat": "{{queue}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "RabbitMQ — Mensagens prontas na fila (rabbitmq_prometheus)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Métrica nativa do plugin rabbitmq_prometheus do RabbitMQ (job \"rabbitmq\" no Prometheus) — mensagens que já estão na fila esperando um consumer.",
+      "targets": [{ "expr": "rabbitmq_queue_messages_ready", "legendFormat": "{{queue}}" }]
+    },
+    {
+      "id": 9,
+      "title": "RabbitMQ — Consumers ativos (rabbitmq_prometheus)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "rabbitmq_queue_consumers", "legendFormat": "{{queue}}" }]
+    }
+  ]
+}

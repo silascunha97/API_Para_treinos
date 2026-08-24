@@ -5,6 +5,13 @@ import amqp, {
 } from 'amqplib';
 
 import { IMessageQueueProvider } from '../../domain/providers/IMessageQueueProvider';
+import { logger } from '../observability/logging/logger';
+import {
+  rabbitmqErrorsTotal,
+  rabbitmqMessagesConsumedTotal,
+  rabbitmqMessagesPublishedTotal,
+  rabbitmqProcessingDurationSeconds,
+} from '../observability/metrics/rabbitmqMetrics';
 
 export class RabbitMQAdapter implements IMessageQueueProvider {
   private connection: ChannelModel | null = null;
@@ -29,19 +36,30 @@ export class RabbitMQAdapter implements IMessageQueueProvider {
     queue: string,
     message: unknown,
   ): Promise<void> {
-    const channel = await this.connect();
+    try {
+      const channel = await this.connect();
 
-    await channel.assertQueue(queue, {
-      durable: true,
-    });
+      await channel.assertQueue(queue, {
+        durable: true,
+      });
 
-    const buffer = Buffer.from(
-      JSON.stringify(message),
-    );
+      const buffer = Buffer.from(
+        JSON.stringify(message),
+      );
 
-    channel.sendToQueue(queue, buffer, {
-      persistent: true,
-    });
+      // Não precisa propagar o trace context manualmente nos headers aqui: o
+      // AmqplibInstrumentation (ver observability/tracing/instrumentation.ts) intercepta
+      // channel.sendToQueue/publish e injeta o contexto ativo automaticamente.
+      channel.sendToQueue(queue, buffer, {
+        persistent: true,
+      });
+
+      rabbitmqMessagesPublishedTotal.inc({ queue, status: 'success' });
+    } catch (error) {
+      rabbitmqMessagesPublishedTotal.inc({ queue, status: 'error' });
+      rabbitmqErrorsTotal.inc({ queue, stage: 'publish' });
+      throw error;
+    }
   }
 
   async consume(
@@ -61,6 +79,11 @@ export class RabbitMQAdapter implements IMessageQueueProvider {
           return;
         }
 
+        // AmqplibInstrumentation já extrai o trace context dos headers da mensagem e
+        // ativa um span filho do mesmo trace que publicou a mensagem em volta deste
+        // callback — o processamento abaixo herda o traceId automaticamente.
+        const endTimer = rabbitmqProcessingDurationSeconds.startTimer({ queue });
+
         try {
           const content = JSON.parse(
             msg.content.toString(),
@@ -69,13 +92,16 @@ export class RabbitMQAdapter implements IMessageQueueProvider {
           await callback(content);
 
           channel.ack(msg);
+          rabbitmqMessagesConsumedTotal.inc({ queue, status: 'success' });
         } catch (error) {
-          console.error(
-            `[RabbitMQ] Erro ao processar mensagem da fila ${queue}:`,
-            error,
-          );
+          logger.error({ err: error, queue }, 'Erro ao processar mensagem da fila RabbitMQ');
+
+          rabbitmqMessagesConsumedTotal.inc({ queue, status: 'error' });
+          rabbitmqErrorsTotal.inc({ queue, stage: 'consume' });
 
           channel.nack(msg, false, false);
+        } finally {
+          endTimer();
         }
       },
     );

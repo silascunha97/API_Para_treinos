@@ -7,8 +7,13 @@ WORKDIR /app
 COPY package*.json ./
 COPY prisma ./prisma
 
-# Instala todas as dependências (incluindo devDependencies para build)
-RUN npm ci
+# Instala todas as dependências (incluindo devDependencies para build).
+# --omit=optional: o devDependency "prisma" traz opcionalmente @prisma/dev
+# (pglite-tools/@emnapi, um banco embutido em WASM que não usamos), cujos
+# binários variam por plataforma e conflitam entre o lockfile gerado no
+# Windows e a resolução dentro do container Linux. Como não é necessário
+# para build nem runtime, pular optionalDependencies evita o conflito.
+RUN npm ci --omit=optional
 
 # Copia o código fonte
 COPY . .
@@ -34,5 +39,6 @@ COPY --from=builder /app/dist ./dist
 # Expõe a porta do servidor GraphQL/Express
 EXPOSE 4000
 
-# Executa a aplicação
-CMD ["node", "dist/index.js"]
+# Executa a aplicação (mesmo entrypoint do "npm start" e do "npm run dev":
+# a app real em src/main/app.ts, não o protótipo legado em src/index.ts)
+CMD ["node", "dist/src/main/app.js"]
