@@ -94,6 +94,13 @@ export const typeDefs = `#graphql
     diasAtras: Int!
   }
 
+  type RecordeIsometrico {
+    exercicioId: ID!
+    exercicioNome: String!
+    maiorTempoSegundos: Int!
+    atingidoEm: String!
+  }
+
   # --- TREINO / SESSÃO DE TREINO ---
   type TreinoResumo {
     id: ID!
@@ -182,6 +189,7 @@ export const typeDefs = `#graphql
     metricasResumo: MetricasResumo!
     evolucaoVolume: [EvolucaoVolumeSemana!]!
     melhoresMarcas: [MelhorMarca!]!
+    recordesIsometricos: [RecordeIsometrico!]!
 
     # Home / Treino
     treinoHoje: TreinoResumo

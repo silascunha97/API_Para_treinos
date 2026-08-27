@@ -53,27 +53,29 @@ model RefreshToken {
 }
 
 model Pessoa {
-  id                  Int            @id @default(autoincrement())
-  peso                Decimal?       @db.Decimal(5, 2)
-  altura              Decimal?       @db.Decimal(3, 2)
-  taxaMetabolicaBasal Decimal?       @map("taxa_metabolica_basal") @db.Decimal(6, 2)
-  metaSemanalTreinos  Int            @default(3) @map("meta_semanal_treinos")
+  id                  Int                 @id @default(autoincrement())
+  peso                Decimal?            @db.Decimal(5, 2)
+  altura              Decimal?            @db.Decimal(3, 2)
+  taxaMetabolicaBasal Decimal?            @map("taxa_metabolica_basal") @db.Decimal(6, 2)
+  metaSemanalTreinos  Int                 @default(3) @map("meta_semanal_treinos")
   sessoesTreino       SessaoTreino[]
   treinos             Treino[]
   usuario             Usuario?
+  recordesIsometricos RecordeIsometrico[]
 
   @@map("pessoa")
 }
 
 model Exercicio {
-  idExercicio         Int               @id @default(autoincrement()) @map("id_exercicio")
-  nomeExercicio       String            @map("nome_exercicio") @db.VarChar(100)
-  grupoMuscular       String?           @map("grupo_muscular") @db.VarChar(50)
-  musculosSecundarios String[]          @default([]) @map("musculos_secundarios")
-  permiteCarga        Boolean           @default(true) @map("permite_carga")
-  tipoExercicio       TipoExercicio     @default(DINAMICO) @map("tipo_exercicio")
+  idExercicio         Int                 @id @default(autoincrement()) @map("id_exercicio")
+  nomeExercicio       String              @map("nome_exercicio") @db.VarChar(100)
+  grupoMuscular       String?             @map("grupo_muscular") @db.VarChar(50)
+  musculosSecundarios String[]            @default([]) @map("musculos_secundarios")
+  permiteCarga        Boolean             @default(true) @map("permite_carga")
+  tipoExercicio       TipoExercicio       @default(DINAMICO) @map("tipo_exercicio")
   series              Series[]
   treinoItens         TreinoExercicio[]
+  recordesIsometricos RecordeIsometrico[]
 
   @@map("exercicio")
 }
@@ -121,18 +123,35 @@ model SessaoTreino {
 }
 
 model Series {
-  idSerie        Int          @id @default(autoincrement()) @map("id_serie")
-  idSessao       Int          @map("id_sessao")
-  idExercicio    Int          @map("id_exercicio")
-  numeroSerie    Int          @map("numero_serie")
-  repsRealizadas Int?         @map("reps_realizadas")
-  cargaAdicional Decimal?     @map("carga_adicional") @db.Decimal(5, 2)
-  concluido      Boolean?     @default(false)
-  exercicio      Exercicio    @relation(fields: [idExercicio], references: [idExercicio], onUpdate: NoAction, map: "fk_series_exercicio")
-  sessao         SessaoTreino @relation(fields: [idSessao], references: [idSessao], onDelete: Cascade, onUpdate: NoAction, map: "fk_series_sessao")
+  idSerie           Int          @id @default(autoincrement()) @map("id_serie")
+  idSessao          Int          @map("id_sessao")
+  idExercicio       Int          @map("id_exercicio")
+  numeroSerie       Int          @map("numero_serie")
+  repsRealizadas    Int?         @map("reps_realizadas")
+  cargaAdicional    Decimal?     @map("carga_adicional") @db.Decimal(5, 2)
+  concluido         Boolean?     @default(false)
+  exercicio         Exercicio    @relation(fields: [idExercicio], references: [idExercicio], onUpdate: NoAction, map: "fk_series_exercicio")
+  sessao            SessaoTreino @relation(fields: [idSessao], references: [idSessao], onDelete: Cascade, onUpdate: NoAction, map: "fk_series_sessao")
   tempoIsometriaSeg Int?         @map("tempo_isometria_seg")
 
   @@map("series")
+}
+
+// Recorde pessoal consolidado (maior tempo sustentado) de um exercício isométrico
+// (ou híbrido, quando executado no modo isométrico) por pessoa. Mantido via upsert
+// sempre que uma nova série isométrica supera (ou inaugura) o recorde vigente, para
+// que a leitura da métrica seja O(1) por exercício em vez de varrer `series` inteira.
+model RecordeIsometrico {
+  idRecorde          Int       @id @default(autoincrement()) @map("id_recorde")
+  idPessoa           Int       @map("id_pessoa")
+  idExercicio        Int       @map("id_exercicio")
+  maiorTempoSegundos Int       @map("maior_tempo_segundos")
+  atingidoEm         DateTime  @default(now()) @map("atingido_em")
+  pessoa             Pessoa    @relation(fields: [idPessoa], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_recorde_isometrico_pessoa")
+  exercicio          Exercicio @relation(fields: [idExercicio], references: [idExercicio], onDelete: Cascade, onUpdate: NoAction, map: "fk_recorde_isometrico_exercicio")
+
+  @@unique([idPessoa, idExercicio])
+  @@map("recorde_isometrico")
 }
 
 enum TipoExercicio {
