@@ -9,8 +9,10 @@ import {
   getSerieRepository,
   getSessaoTreinoRepository,
 } from '../../../main/factories/sessaoTreinoFactory';
+import { makeProcessarRecordeIsometricoUseCase } from '../../../main/factories/metricasFactory';
 import { GraphQLContext } from '../context';
 import { resolverIdPessoa } from './helpers';
+import { logger } from '../../../infrastructure/observability/logging/logger';
 
 export interface RegistrarSerieInput {
   idSessao: string;
@@ -89,8 +91,9 @@ export const sessaoTreinoResolvers = {
         });
       }
 
+      let serieRegistrada;
       try {
-        return await makeRegistrarSerieUseCase().execute({
+        serieRegistrada = await makeRegistrarSerieUseCase().execute({
           idSessao,
           idExercicio: Number(args.input.idExercicio),
           numeroSerie: args.input.numeroSerie,
@@ -108,6 +111,23 @@ export const sessaoTreinoResolvers = {
           extensions: { code: 'BAD_USER_INPUT', http: { status: 400 } },
         });
       }
+
+      // Série isométrica pura: avalia/consolida o recorde pessoal de tempo sustentado.
+      // Roda depois da série já persistida e nunca falha a mutation por causa disso —
+      // é um efeito colateral de métrica, não parte do contrato de registrar a série.
+      if (serieRegistrada.tipoExecucaoSinalizada === 'ISOMETRICA' && serieRegistrada.tempoIsometriaSeg) {
+        try {
+          await makeProcessarRecordeIsometricoUseCase().execute({
+            idPessoa,
+            idExercicio: serieRegistrada.idExercicio,
+            tempoSegundos: serieRegistrada.tempoIsometriaSeg,
+          });
+        } catch (error) {
+          logger.error({ error, idPessoa, idExercicio: serieRegistrada.idExercicio }, 'Falha ao processar recorde isométrico');
+        }
+      }
+
+      return serieRegistrada;
     },
   },
 };
